@@ -82,27 +82,22 @@ plugin)
 `Dockerfile` (si en vez de eso intenta un build Nixpacks por el `package.json`,
 fija manualmente el builder a Dockerfile en Settings → Build).
 
-**Ajuste necesario en `frontend/nginx.conf` antes de desplegar a Railway:**
-la línea `resolver 127.0.0.11 valid=10s;` apunta al DNS embebido de Docker
-Compose, que no existe en Railway. Para Railway, quita esa línea (o
-reemplázala por el resolver que documente Railway para redes privadas) y dale
-a `proxy_pass` los hostnames `.railway.internal` reales:
+**No hace falta tocar `nginx.conf` a mano.** La imagen del frontend usa
+`envsubst` (mecanismo propio de la imagen oficial de nginx, vía
+`nginx.conf.template`) para inyectar los hostnames del upstream en el arranque
+del contenedor. Localmente usa los valores por defecto del Dockerfile
+(`gateway`, `auth-server`) — en Railway basta con poner estas variables en el
+servicio **frontend**:
 
-```nginx
-location /api/ {
-    proxy_pass http://gateway.railway.internal:8080/api/;
-    ...
-}
-location /auth/ {
-    proxy_pass http://auth-server.railway.internal:9000/;
-    ...
-    proxy_redirect http://auth-server.railway.internal:9000/ http://$http_host/auth/;
-}
+```
+GATEWAY_HOST=gateway.railway.internal
+AUTH_HOST=auth-server.railway.internal
 ```
 
-Esto es un cambio manual porque los hostnames `.railway.internal` solo se
-conocen una vez que los servicios existen en Railway (a diferencia de
-docker-compose, donde los nombres de servicio son fijos desde el principio).
+(`RESOLVER_IP` también es configurable si Railway necesita un resolver DNS
+distinto al `127.0.0.11` de Docker — probablemente no hace falta tocarlo para
+la demo, pero es la salida de emergencia si el frontend da 502 después de que
+algún servicio se redespliegue)
 
 ## 5. Dominios públicos
 

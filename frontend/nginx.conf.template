@@ -1,0 +1,51 @@
+# Template (no config final): la imagen oficial de nginx corre "envsubst" sobre
+# este archivo al arrancar el contenedor (docker-entrypoint.d/20-envsubst-on-templates.sh)
+# y escribe el resultado en /etc/nginx/conf.d/default.conf. Así UNA sola imagen
+# sirve para Docker Compose (valores por defecto, ver Dockerfile) y para Railway
+# (se sobreescriben GATEWAY_HOST/AUTH_HOST con los hostnames *.railway.internal)
+# sin tener que tocar este archivo a mano por entorno.
+#
+# $${...} (nginx) vs ${...} (envsubst): las variables propias de nginx usadas
+# abajo ($http_host, $scheme, $remote_addr, etc.) NO se tocan porque envsubst
+# solo sustituye nombres que existen como variables de entorno reales — ninguna
+# se llama "http_host" ni "scheme", así que pasan intactas.
+
+resolver ${RESOLVER_IP} valid=10s;
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # SPA fallback: cualquier ruta desconocida cae en index.html (react-router / callback OIDC)
+    location / {
+        try_files $uri /index.html;
+    }
+
+    # Reenvía /api al API Gateway
+    location /api/ {
+        set $gateway_upstream ${GATEWAY_HOST};
+        proxy_pass http://$gateway_upstream:8080/api/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Reenvía /auth al auth-server, sin el prefijo /auth.
+    # Host = $proxy_host (no $host) a propósito: así el auth-server ve
+    # "Host: <auth-host>:9000" (igual que changeOrigin:true en el proxy de Vite),
+    # genera sus redirects de login apuntando ahí, y proxy_redirect abajo los
+    # reescribe a /auth/... para que el navegador los pueda resolver. Si se
+    # usara $host (sin puerto) el redirect perdería el puerto.
+    location /auth/ {
+        set $auth_upstream ${AUTH_HOST};
+        proxy_pass http://$auth_upstream:9000/;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect http://${AUTH_HOST}:9000/ http://$http_host/auth/;
+    }
+}
