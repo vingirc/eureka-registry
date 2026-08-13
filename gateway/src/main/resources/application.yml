@@ -1,0 +1,28 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: ms-a
+              uri: lb://ms-a  #lb = load balanced 
+              predicates:
+                - Path=/api/entity-a/** # Si la URL empieza con /api/users/
+              filters:
+                - StripPrefix=0  # No elimina ninguna parte del path
+            - id: ms-b
+              uri: lb://ms-b
+              predicates:
+                - Path=/api/entity-b/** # Si la URL empieza con /api/users/
+              filters:
+                - StripPrefix=0
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+      
