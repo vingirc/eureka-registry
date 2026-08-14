@@ -62,4 +62,37 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_redirect http://${AUTH_HOST}:9000/ http://$http_host/auth/;
     }
+
+    # El formulario de login que genera Spring Security (DefaultLoginPageGeneratingFilter)
+    # no sabe que está detrás de un prefijo /auth: su <form action="/login"> es una ruta
+    # absoluta de raíz, así que el navegador, al enviar el formulario, hace POST a
+    # http://localhost:5173/login (sin /auth) — eso cae en la location "/" de arriba
+    # (archivos estáticos), que responde 405 Not Allowed porque no acepta POST.
+    # Estas rutas puntuales replican el mismo proxy que /auth/ para que ese POST
+    # (y el CSS del formulario) sí lleguen al auth-server.
+    location = /login {
+        set $auth_upstream ${AUTH_HOST};
+        proxy_pass http://$auth_upstream:9000/login;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect http://${AUTH_HOST}:9000/ http://$http_host/auth/;
+    }
+
+    location = /logout {
+        set $auth_upstream ${AUTH_HOST};
+        proxy_pass http://$auth_upstream:9000/logout;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect http://${AUTH_HOST}:9000/ http://$http_host/auth/;
+    }
+
+    location = /default-ui.css {
+        set $auth_upstream ${AUTH_HOST};
+        proxy_pass http://$auth_upstream:9000/default-ui.css;
+        proxy_set_header Host $proxy_host;
+    }
 }
