@@ -82,7 +82,7 @@ public class SecurityConfig {
     public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests(authorize -> authorize
-                .requestMatchers("/actuator/**").permitAll()
+                .requestMatchers("/actuator/**", "/login").permitAll()
                 .anyRequest().authenticated()
             )
             .formLogin(Customizer.withDefaults())

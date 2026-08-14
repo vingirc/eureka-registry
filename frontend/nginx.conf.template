@@ -23,10 +23,16 @@ server {
         try_files $uri /index.html;
     }
 
-    # Reenvía /api al API Gateway
+    # Reenvía /api al API Gateway, ruta completa intacta (el gateway espera /api/...).
+    # proxy_pass SIN URI al final (ni "/", ni "/api/") a propósito: cuando el host de
+    # proxy_pass es una variable ($gateway_upstream, necesaria para que el resolver
+    # de arriba re-resuelva el DNS en cada request), nginx deja de hacer el
+    # reemplazo automático de prefijo de location — si proxy_pass llevara una URI
+    # aquí, SIEMPRE reenviaría esa URI literal sin importar la ruta real pedida
+    # (bug real que se detectó probando el login: todo llegaba como "/").
     location /api/ {
         set $gateway_upstream ${GATEWAY_HOST};
-        proxy_pass http://$gateway_upstream:8080/api/;
+        proxy_pass http://$gateway_upstream:8080;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -39,9 +45,17 @@ server {
     # genera sus redirects de login apuntando ahí, y proxy_redirect abajo los
     # reescribe a /auth/... para que el navegador los pueda resolver. Si se
     # usara $host (sin puerto) el redirect perdería el puerto.
+    #
+    # El "rewrite ... break" + proxy_pass SIN URI (mismo motivo que /api/ arriba)
+    # es lo que realmente quita el prefijo /auth — antes se dejaba esa URI en
+    # proxy_pass, y con host-variable nginx la usaba literal para TODA petición,
+    # así que /auth/login, /auth/oauth2/authorize, etc. llegaban todas como "/" al
+    # auth-server → esa ruta no hacía match con ningún permitAll → loop de
+    # redirect infinito en el login (ERR_TOO_MANY_REDIRECTS).
     location /auth/ {
         set $auth_upstream ${AUTH_HOST};
-        proxy_pass http://$auth_upstream:9000/;
+        rewrite ^/auth/(.*)$ /$1 break;
+        proxy_pass http://$auth_upstream:9000;
         proxy_set_header Host $proxy_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
